@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Phân tích & Kiểm lỗi XML với Gemini</title>
+    <!-- Tailwind CSS cho giao diện -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Marked.js để render Markdown từ Gemini thành HTML -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <!-- Thư viện SheetJS để đọc file Excel -->
+    <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
+    <!-- Thư viện html2pdf để xuất file PDF -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <!-- Font Awesome cho Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        /* Tùy chỉnh CSS cho nội dung Markdown trả về */
+        .markdown-body h1 { font-size: 1.875rem; font-weight: bold; margin-bottom: 1rem; color: #1e3a8a; }
+        .markdown-body h2 { font-size: 1.5rem; font-weight: bold; margin-bottom: 0.75rem; margin-top: 1.5rem; color: #1e40af; }
+        .markdown-body h3 { font-size: 1.25rem; font-weight: bold; margin-bottom: 0.5rem; margin-top: 1rem; color: #2563eb; }
+        .markdown-body p { margin-bottom: 1rem; line-height: 1.6; }
+        .markdown-body ul { list-style-type: disc; margin-left: 1.5rem; margin-bottom: 1rem; }
+        .markdown-body ol { list-style-type: decimal; margin-left: 1.5rem; margin-bottom: 1rem; }
+        .markdown-body li { margin-bottom: 0.25rem; }
+        .markdown-body code { background-color: #f1f5f9; padding: 0.2rem 0.4rem; border-radius: 0.25rem; font-family: monospace; font-size: 0.875em; color: #b91c1c; }
+        .markdown-body pre { background-color: #1e293b; color: #f8fafc; padding: 1rem; border-radius: 0.5rem; overflow-x: auto; margin-bottom: 1rem; }
+        .markdown-body pre code { background-color: transparent; color: inherit; padding: 0; border-radius: 0; font-size: 0.9em; }
+        .markdown-body blockquote { border-left: 4px solid #cbd5e1; padding-left: 1rem; color: #475569; font-style: italic; margin-bottom: 1rem; }
+        .markdown-body table { width: 100%; border-collapse: collapse; margin-bottom: 1rem; }
+        .markdown-body th, .markdown-body td { border: 1px solid #e2e8f0; padding: 0.5rem; text-align: left; }
+        .markdown-body th { background-color: #f8fafc; font-weight: bold; }
+        
+        /* Loading spinner animation */
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        .spinner {
+            border: 4px solid rgba(255, 255, 255, 0.3);
+            border-radius: 50%;
+            border-top: 4px solid white;
+            width: 24px;
+            height: 24px;
+            animation: spin 1s linear infinite;
+        }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen font-sans text-gray-800">
+
+    <div class="max-w-5xl mx-auto p-4 sm:p-6 lg:p-8">
+        <!-- Header -->
+        <header class="text-center mb-8">
+            <h1 class="text-3xl md:text-4xl font-extrabold text-blue-800 mb-2">
+                <i class="fa-solid fa-file-code mr-2"></i>Trình Phân Tích XML
+            </h1>
+            <h2 class="text-xl font-bold text-red-600 mb-1 uppercase">Phần mềm của Bệnh viện Đa khoa khu vực Cầu Ngang</h2>
+            <p class="text-gray-600">Kiểm lỗi, phân tích dữ liệu và trích xuất thông tin từ file XML bằng AI</p>
+        </header>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <!-- Cột Trái: Input Form -->
+            <div class="lg:col-span-5 bg-white rounded-xl shadow-lg border border-gray-100 p-6 flex flex-col h-full">
+                
+                <!-- Hiển thị thông báo (thay thế cho alert) -->
+                <div id="message-box" class="hidden mb-4 p-4 rounded-lg text-sm font-medium transition-all duration-300"></div>
+
+                <!-- Vùng chọn file -->
+                <div class="mb-6">
+                    <label class="block text-sm font-semibold text-gray-700 mb-2">1. Tải lên file XML</label>
+                    <div class="flex items-center justify-center w-full">
+                        <label for="xml-upload" class="flex flex-col items-center justify-center w-full h-32 border-2 border-dashed border-blue-300 rounded-lg cursor-pointer bg-blue-50 hover:bg-blue-100 transition-colors">
+                            <div class="flex flex-col items-center justify-center pt-5 pb-6 text-blue-600">
+                                <i class="fa-solid fa-cloud-arrow-up text-3xl mb-2"></i>
+                                <p class="mb-1 text-sm"><span class="font-semibold">Nhấn để tải lên</span> hoặc kéo thả file</p>
+                                <p class="text-xs text-blue-500">Chỉ hỗ trợ file .xml</p>
+                            </div>
+                            <input id="xml-upload" type="file" accept=".xml" class="hidden" />
+                        </label>
+                    </div>
+                    <!-- Hiển thị thông tin file đã chọn -->
+                    <div id="file-info" class="hidden mt-3 p-3 bg-green-50 border border-green-200 rounded-md flex items-center justify-between">
+                        <div class="flex items-center text-green-700 overflow-hidden">
+                            <i class="fa-solid fa-file-xml mr-2 flex-shrink-0"></i>
+                            <span id="file-name" class="text-sm font-medium truncate">filename.xml</span>
+                        </div>
+                        <span id="file-size" class="text-xs text-green-600 ml-2 flex-shrink-0">0 KB</span>
+                    </div>
+                </div>
+
+                <!-- Vùng tải file Excel (Quy tắc lỗi) -->
+                <div class="mb-6 border-t border-gray-100 pt-4">
+                    <label class="block text-sm font-semibold text-gray-700 mb-2">1b. Tải lên file Excel (Tổng hợp lỗi)</label>
+                    <div class="flex items-center justify-center w-full">
+                        <label for="excel-upload" class="flex flex-col items-center justify-center w-full h-24 border-2 border-dashed border-emerald-300 rounded-lg cursor-pointer bg-emerald-50 hover:bg-emerald-100 transition-colors">
+                            <div class="flex flex-col items-center justify-center pt-5 pb-6 text-emerald-600">
+                                <i class="fa-solid fa-file-excel text-2xl mb-1"></i>
+                                <p class="mb-1 text-sm"><span class="font-semibold">Tải file Excel báo lỗi</span></p>
+                                <p class="text-xs text-emerald-500">Cột 1: Tên XML, Cột 2: Lỗi (Ví dụ: XML3 | Sai mức hưởng)</p>
+                            </div>
+                            <input id="excel-upload" type="file" accept=".xlsx, .xls" class="hidden" />
+                        </label>
+                    </div>
+                    <!-- Hiển thị thông tin file Excel đã chọn -->
+                    <div id="excel-file-info" class="hidden mt-3 p-3 bg-emerald-100 border border-emerald-200 rounded-md flex items-center justify-between">
+                        <div class="flex items-center text-emerald-800 overflow-hidden">
+                            <i class="fa-solid fa-check-circle mr-2 flex-shrink-0"></i>
+                            <span id="excel-file-name" class="text-sm font-medium truncate">Đã nạp quy tắc lỗi</span>
+                        </div>
+                        <span id="excel-rule-count" class="text-xs font-bold text-emerald-700 ml-2 flex-shrink-0 bg-emerald-200 px-2 py-1 rounded">0 lỗi</span>
+                    </div>
+                </div>
+
+                <!-- Vùng chọn bảng -->
+                <div class="mb-6">
+                    <label for="table-select" class="block text-sm font-semibold text-gray-700 mb-2">2. Chọn Bảng cần kiểm tra</label>
+                    <select id="table-select" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none bg-white">
+                        <option value="Toàn bộ file">-- Phân tích toàn bộ file --</option>
+                        <option value="Bảng XML1">Bảng XML1</option>
+                        <option value="Bảng XML2">Bảng XML2</option>
+                        <option value="Bảng XML3">Bảng XML3</option>
+                        <option value="Bảng XML4">Bảng XML4</option>
+                        <option value="Bảng XML5">Bảng XML5</option>
+                        <option value="Bảng XML6">Bảng XML6</option>
+                        <option value="Bảng XML7">Bảng XML7</option>
+                        <option value="Bảng XML8">Bảng XML8</option>
+                        <option value="Bảng XML9">Bảng XML9</option>
+                        <option value="Bảng XML10">Bảng XML10</option>
+                        <option value="Bảng XML11">Bảng XML11</option>
+                        <option value="Bảng XML12">Bảng XML12</option>
+                        <option value="Bảng XML13">Bảng XML13</option>
+                        <option value="Bảng XML14">Bảng XML14</option>
+                        <option value="Bảng XML15">Bảng XML15</option>
+                    </select>
+                </div>
+
+                <!-- Vùng nhập yêu cầu -->
+                <div class="mb-6 flex-grow flex flex-col">
+                    <label for="prompt-input" class="block text-sm font-semibold text-gray-700 mb-2">3. Yêu cầu phân tích/Kiểm lỗi</label>
+                    <textarea id="prompt-input" rows="6" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none resize-none flex-grow" placeholder="Nhập yêu cầu của bạn ở đây...
+Ví dụ:
+- Kiểm tra cấu trúc thẻ và các thuộc tính có đúng chuẩn không?
+- Tìm các trường bị thiếu dữ liệu."></textarea>
+                    
+                    <!-- Các nút gợi ý nhanh -->
+                    <div class="flex flex-wrap gap-2 mt-2">
+                        <button onclick="setPrompt('Hãy rà soát các lỗi trong bảng đã chọn. Liệt kê chi tiết dưới dạng bảng: Tên dịch vụ bị lỗi, Lỗi gì, Đề nghị kiểm tra gì, Cách khắc phục (Kèm đoạn mã XML để đối chiếu), và 3 trường thời gian NGAY_YL, NGAY_TH_YL, NGAY_KQ.')" class="text-xs bg-gray-100 hover:bg-gray-200 text-gray-700 py-1 px-2 rounded-md border border-gray-200 transition-colors">Kiểm tra lỗi chi tiết (Bảng, Mã XML & Thời gian)</button>
+                    </div>
+                </div>
+
+                <!-- Các nút xử lý -->
+                <div class="flex flex-col gap-3">
+                    <button id="analyze-btn" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-lg shadow-md transition-all flex justify-center items-center gap-2" onclick="processAnalysis('normal')">
+                        <span>Bắt đầu Phân tích</span>
+                        <i class="fa-solid fa-wand-magic-sparkles"></i>
+                    </button>
+                    <button id="analyze-excel-btn" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 px-4 rounded-lg shadow-md transition-all flex justify-center items-center gap-2" onclick="processAnalysis('excel')">
+                        <span>Kiểm tra lỗi theo file Excel</span>
+                        <i class="fa-solid fa-microscope"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Cột Phải: Kết quả -->
+            <div class="lg:col-span-7 bg-white rounded-xl shadow-lg border border-gray-100 flex flex-col h-[600px] lg:h-auto min-h-[500px]">
+                <div class="bg-gray-50 border-b border-gray-200 px-6 py-4 rounded-t-xl flex justify-between items-center">
+                    <h2 class="text-lg font-bold text-gray-800"><i class="fa-solid fa-list-check mr-2 text-blue-600"></i>Kết quả Phân tích</h2>
+                    <div class="flex gap-3">
+                        <button id="copy-btn" onclick="copyResult()" class="hidden text-gray-500 hover:text-blue-600 transition-colors bg-white px-3 py-1 rounded border shadow-sm text-sm" title="Sao chép kết quả">
+                            <i class="fa-regular fa-copy mr-1"></i> Copy
+                        </button>
+                        <button id="pdf-btn" onclick="exportPDF()" class="hidden text-red-600 hover:text-red-700 transition-colors bg-white px-3 py-1 rounded border shadow-sm text-sm" title="Xuất báo cáo PDF">
+                            <i class="fa-solid fa-file-pdf mr-1"></i> Xuất PDF
+                        </button>
+                    </div>
+                </div>
+                
+                <div id="result-container" class="p-6 overflow-y-auto flex-grow relative">
+                    <!-- Trạng thái trống -->
+                    <div id="empty-state" class="absolute inset-0 flex flex-col items-center justify-center text-gray-400">
+                        <i class="fa-solid fa-code text-6xl mb-4 opacity-30"></i>
+                        <p>Kết quả phân tích sẽ hiển thị tại đây</p>
+                    </div>
+                    
+                    <!-- Trạng thái Loading -->
+                    <div id="loading-state" class="hidden absolute inset-0 bg-white/90 z-10 flex flex-col items-center justify-center">
+                        <div class="w-16 h-16 border-4 border-blue-200 border-t-blue-600 rounded-full animate-spin mb-4"></div>
+                        <p class="text-blue-600 font-medium animate-pulse">AI đang phân tích dữ liệu XML...</p>
+                        <p class="text-sm text-gray-500 mt-2 text-center px-4">Quá trình này có thể mất vài giây tùy thuộc vào dung lượng file.</p>
+                    </div>
+
+                    <!-- Nội dung kết quả -->
+                    <div id="result-content" class="markdown-body hidden"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- CẤU HÌNH API ---
+        const apiKey = ""; // API Key được cung cấp bởi môi trường runtime
+        const API_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent";
+        
+        // --- BIẾN TRẠNG THÁI ---
+        let currentXmlContent = null;
+        let excelRulesText = ""; // Lưu trữ text luật từ file Excel
+        let isProcessing = false;
+
+        // --- DOM ELEMENTS ---
+        const fileInput = document.getElementById('xml-upload');
+        const fileInfo = document.getElementById('file-info');
+        const fileNameDisplay = document.getElementById('file-name');
+        const fileSizeDisplay = document.getElementById('file-size');
+        
+        const excelInput = document.getElementById('excel-upload');
+        const excelFileInfo = document.getElementById('excel-file-info');
+        const excelFileNameDisplay = document.getElementById('excel-file-name');
+        const excelRuleCountDisplay = document.getElementById('excel-rule-count');
+
+        const tableSelect = document.getElementById('table-select');
+        const promptInput = document.getElementById('prompt-input');
+        const analyzeBtn = document.getElementById('analyze-btn');
+        const analyzeExcelBtn = document.getElementById('analyze-excel-btn');
+        const resultContainer = document.getElementById('result-content');
+        const emptyState = document.getElementById('empty-state');
+        const loadingState = document.getElementById('loading-state');
+        const messageBox = document.getElementById('message-box');
+        const copyBtn = document.getElementById('copy-btn');
+        const pdfBtn = document.getElementById('pdf-btn');
+
+        // --- XỬ LÝ SỰ KIỆN FILE XML ---
+        fileInput.addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            // Kiểm tra đuôi file
+            if (!file.name.toLowerCase().endsWith('.xml')) {
+                showMessage('Vui lòng chọn file có định dạng .xml', 'error');
+                resetFileInput();
+                return;
+            }
+
+            // Đọc file
+            const reader = new FileReader();
+            
+            reader.onload = function(event) {
+                currentXmlContent = event.target.result;
+                
+                // Hiển thị thông tin file
+                fileNameDisplay.textContent = file.name;
+                
+                // Format size
+                let size = file.size;
+                let sizeStr = size + " B";
+                if (size > 1024 * 1024) {
+                    sizeStr = (size / (1024 * 1024)).toFixed(2) + " MB";
+                } else if (size > 1024) {
+                    sizeStr = (size / 1024).toFixed(2) + " KB";
+                }
+                fileSizeDisplay.textContent = sizeStr;
+                
+                fileInfo.classList.remove('hidden');
+                showMessage('Đã tải file thành công. Vui lòng nhập yêu cầu và bắt đầu phân tích.', 'success');
+            };
+
+            reader.onerror = function() {
+                showMessage('Có lỗi xảy ra khi đọc file. Vui lòng thử lại.', 'error');
+                resetFileInput();
+            };
+
+            reader.readAsText(file);
+        });
+
+        // --- XỬ LÝ SỰ KIỆN FILE EXCEL ---
+        excelInput.addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(evt) {
+                try {
+                    const data = new Uint8Array(evt.target.result);
+                    const workbook = XLSX.read(data, {type: 'array'});
+                    const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+                    const jsonData = XLSX.utils.sheet_to_json(firstSheet, {header: 1});
+                    
+                    // Xử lý dữ liệu Excel (Giả định cột 0 là Tên XML, cột 1 là Lỗi)
+                    let rules = [];
+                    for(let i = 0; i < jsonData.length; i++) {
+                        const row = jsonData[i];
+                        if (row && row.length >= 2 && row[0] && row[1]) {
+                            rules.push(`- Bảng: ${row[0]} | Lỗi cần tìm: ${row[1]}`);
+                        }
+                    }
+                    
+                    if (rules.length > 0) {
+                        excelRulesText = rules.join('\n');
+                        excelFileNameDisplay.textContent = file.name;
+                        excelRuleCountDisplay.textContent = `${rules.length} quy tắc`;
+                        excelFileInfo.classList.remove('hidden');
+                        showMessage(`Đã nạp ${rules.length} quy tắc lỗi từ file Excel thành công!`, 'success');
+                    } else {
+                        showMessage('Không tìm thấy dữ liệu hợp lệ trong file Excel (Cần cột 1: Tên XML, Cột 2: Lỗi)', 'error');
+                        excelInput.value = '';
+                    }
+                } catch (error) {
+                    showMessage('Lỗi đọc file Excel. Định dạng không được hỗ trợ.', 'error');
+                    console.error(error);
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        });
+
+        // --- HÀM TIỆN ÍCH ---
+        function setPrompt(text) {
+            promptInput.value = text;
+        }
+
+        function resetFileInput() {
+            fileInput.value = '';
+            currentXmlContent = null;
+            fileInfo.classList.add('hidden');
+        }
+
+        function showMessage(msg, type = 'info') {
+            messageBox.textContent = msg;
+            messageBox.classList.remove('hidden', 'bg-red-100', 'text-red-700', 'bg-green-100', 'text-green-700', 'bg-blue-100', 'text-blue-700');
+            
+            if (type === 'error') {
+                messageBox.classList.add('bg-red-100', 'text-red-700', 'border', 'border-red-200');
+            } else if (type === 'success') {
+                messageBox.classList.add('bg-green-100', 'text-green-700', 'border', 'border-green-200');
+            } else {
+                messageBox.classList.add('bg-blue-100', 'text-blue-700', 'border', 'border-blue-200');
+            }
+
+            // Tự động ẩn sau 5 giây
+            setTimeout(() => {
+                messageBox.classList.add('hidden');
+            }, 5000);
+        }
+
+        function copyResult() {
+            const textToCopy = resultContainer.innerText; // Lấy text thô thay vì HTML
+            
+            // Sử dụng textarea tạm thời vì clipboard API có thể bị chặn trong iframe
+            const tempTextArea = document.createElement("textarea");
+            tempTextArea.value = textToCopy;
+            document.body.appendChild(tempTextArea);
+            tempTextArea.select();
+            
+            try {
+                document.execCommand('copy');
+                showMessage('Đã sao chép kết quả vào clipboard!', 'success');
+            } catch (err) {
+                showMessage('Không thể sao chép. Vui lòng copy thủ công.', 'error');
+            }
+            
+            document.body.removeChild(tempTextArea);
+        }
+
+        function exportPDF() {
+            // Tạo một element tạm để chứa nội dung PDF kèm Header Bệnh viện
+            const pdfWrapper = document.createElement('div');
+            pdfWrapper.style.padding = '20px';
+            pdfWrapper.style.fontFamily = 'Arial, sans-serif';
+            
+            // Header Bệnh Viện
+            const headerHtml = `
+                <div style="text-align: center; margin-bottom: 30px; border-bottom: 2px solid #dc2626; padding-bottom: 15px;">
+                    <h2 style="color: #dc2626; font-size: 20px; font-weight: bold; margin: 0; text-transform: uppercase;">SỞ Y TẾ TRÀ VINH</h2>
+                    <h1 style="color: #1e3a8a; font-size: 24px; font-weight: bold; margin: 5px 0 10px 0; text-transform: uppercase;">BỆNH VIỆN ĐA KHOA KHU VỰC CẦU NGANG</h1>
+                    <h3 style="color: #374151; font-size: 18px; font-weight: bold; margin: 0;">BÁO CÁO CHI TIẾT KIỂM LỖI DỮ LIỆU XML</h3>
+                    <p style="color: #6b7280; font-size: 12px; margin-top: 5px;">Thời gian xuất báo cáo: ${new Date().toLocaleString('vi-VN')}</p>
+                </div>
+            `;
+            
+            pdfWrapper.innerHTML = headerHtml + `<div class="markdown-body" style="font-size: 14px;">${resultContainer.innerHTML}</div>`;
+            
+            // Tùy chọn cấu hình PDF
+            const opt = {
+                margin:       10,
+                filename:     `BaoCaoLoi_XML_${new Date().getTime()}.pdf`,
+                image:        { type: 'jpeg', quality: 0.98 },
+                html2canvas:  { scale: 2, useCORS: true },
+                jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' }
+            };
+
+            // Thực thi xuất PDF
+            showMessage('Đang tạo file PDF, vui lòng đợi...', 'info');
+            html2pdf().set(opt).from(pdfWrapper).save().then(() => {
+                showMessage('Đã xuất PDF thành công!', 'success');
+            }).catch(err => {
+                showMessage('Có lỗi xảy ra khi tạo PDF.', 'error');
+            });
+        }
+
+        // --- XỬ LÝ LOGIC CHÍNH & API ---
+        async function processAnalysis(mode) {
+            // Kiểm tra điều kiện
+            if (!currentXmlContent) {
+                showMessage('Vui lòng tải lên một file XML trước.', 'error');
+                return;
+            }
+
+            if (mode === 'excel' && !excelRulesText) {
+                showMessage('Bạn chưa tải lên file Excel quy tắc lỗi. Vui lòng tải file ở Bước 1b.', 'error');
+                return;
+            }
+
+            const prompt = promptInput.value.trim();
+            if (mode === 'normal' && !prompt) {
+                showMessage('Vui lòng nhập yêu cầu phân tích/kiểm lỗi.', 'error');
+                promptInput.focus();
+                return;
+            }
+
+            // Đổi UI sang trạng thái loading
+            isProcessing = true;
+            const activeBtn = mode === 'normal' ? analyzeBtn : analyzeExcelBtn;
+            const btnOriginalHtml = activeBtn.innerHTML;
+            const btnOriginalClasses = activeBtn.className;
+            
+            activeBtn.disabled = true;
+            activeBtn.innerHTML = `<div class="spinner"></div> Đang xử lý...`;
+            activeBtn.classList.replace(mode === 'normal' ? 'bg-blue-600' : 'bg-emerald-600', 'bg-gray-400');
+            
+            emptyState.classList.add('hidden');
+            resultContainer.classList.add('hidden');
+            copyBtn.classList.add('hidden');
+            pdfBtn.classList.add('hidden');
+            loadingState.classList.remove('hidden');
+
+            const selectedTable = tableSelect.value;
+
+            // Chuẩn bị dữ liệu gửi đi (System Instruction đặc biệt cho Bệnh Viện và XML3)
+            let systemInstruction = `Bạn là hệ thống kiểm soát dữ liệu XML y tế của Bệnh viện Đa khoa khu vực Cầu Ngang. Nhiệm vụ của bạn là đọc nội dung file XML được cung cấp và tìm lỗi. 
+            YÊU CẦU QUAN TRỌNG CHUNG: 
+            - CHỈ KIỂM TRA ĐÚNG BẢNG MÀ NGƯỜI DÙNG YÊU CẦU. Tuyệt đối bỏ qua các bảng khác.
+            - Đi thẳng vào vấn đề. TUYỆT ĐỐI KHÔNG dùng các câu chào hỏi mào đầu (ví dụ: Cấm ghi câu "Chào bạn, tôi là hệ thống... tôi xin báo cáo kết quả kiểm tra như sau").
+            - Nếu bảng được yêu cầu kiểm tra KHÔNG CÓ LỖI, hãy trả lời ngắn gọn: "Bảng đã chọn đã đúng, không phát hiện lỗi."
+            - Nếu phát hiện lỗi, trình bày dưới dạng Bảng (Table) kết hợp văn bản với các thông tin sau:
+              1. Tên Dịch vụ / Vị trí sai.
+              2. Lỗi gì (Sai như thế nào).
+              3. Đề nghị kiểm tra gì.
+              4. Sửa lại như thế nào cho đúng.
+              5. MÃ XML LỖI: Trích xuất đoạn mã XML chứa lỗi để đối chiếu.
+              6. THỜI GIAN: Bắt buộc tìm và trích xuất 3 trường thời gian NGAY_YL, NGAY_TH_YL, NGAY_KQ (nếu có) để bác sĩ dễ dàng đối chiếu giờ giấc.
+            
+            *** QUY TẮC ĐẶC BIỆT CHO BẢNG XML3 ***
+            Nếu kiểm tra bảng XML3 và phát hiện lỗi "sai mức hưởng" hoặc lỗi chi phí: Bạn BẮT BUỘC phải ghi rõ TÊN DỊCH VỤ CỤ THỂ bị sai, mô tả lỗi sai, đề nghị kiểm tra, hướng sửa, TRÍCH XUẤT ĐOẠN MÃ XML, và KÈM THEO đầy đủ 3 cột thời gian (NGAY_YL, NGAY_TH_YL, NGAY_KQ).`;
+            
+            // Xây dựng lời nhắc (Prompt) dựa trên chế độ người dùng bấm
+            let userMessage = "";
+            
+            if (mode === 'excel') {
+                userMessage = `PHẠM VI KIỂM TRA: ${selectedTable}
+                
+HỆ THỐNG YÊU CẦU BẠN KIỂM TRA FILE XML DỰA VÀO DANH SÁCH CÁC LỖI TRONG FILE EXCEL SAU ĐÂY:
+${excelRulesText}
+
+Hãy rà soát file XML, đối chiếu với danh sách lỗi trên. Báo cáo chi tiết nếu phát hiện lỗi khớp với danh sách.
+Ghi chú bổ sung từ người dùng: ${prompt}`;
+            } else {
+                userMessage = `PHẠM VI KIỂM TRA: ${selectedTable}
+                
+YÊU CẦU CỦA NGƯỜI DÙNG:
+${prompt}`;
+            }
+
+            // Thêm nội dung XML vào cuối câu hỏi
+            let xmlToSend = currentXmlContent;
+            if (xmlToSend.length > 150000) {
+                xmlToSend = xmlToSend.substring(0, 150000) + "\n... [NỘI DUNG ĐÃ BỊ CẮT BỚT DO QUÁ DÀI] ...";
+                showMessage('File XML quá lớn, AI sẽ chỉ phân tích một phần nội dung đầu tiên.', 'info');
+            }
+
+            userMessage += `\n\n=====================\nNỘI DUNG FILE XML:\n\`\`\`xml\n${xmlToSend}\n\`\`\`\n`;
+
+            const payload = {
+                contents: [{
+                    parts: [{ text: userMessage }]
+                }],
+                systemInstruction: {
+                    parts: [{ text: systemInstruction }]
+                }
+            };
+
+            try {
+                // Gọi API với Exponential Backoff
+                const result = await callGeminiAPIWithRetry(payload);
+                
+                // Trích xuất kết quả
+                if (result.candidates && result.candidates.length > 0) {
+                    const markdownText = result.candidates[0].content.parts[0].text;
+                    
+                    // Render Markdown sang HTML
+                    resultContainer.innerHTML = marked.parse(markdownText);
+                    
+                    // Cập nhật UI
+                    loadingState.classList.add('hidden');
+                    resultContainer.classList.remove('hidden');
+                    copyBtn.classList.remove('hidden');
+                    pdfBtn.classList.remove('hidden');
+                } else {
+                    throw new Error("Không có dữ liệu trả về từ API.");
+                }
+
+            } catch (error) {
+                console.error("Lỗi API:", error);
+                loadingState.classList.add('hidden');
+                emptyState.classList.remove('hidden');
+                showMessage(`Lỗi xử lý: ${error.message}. Vui lòng thử lại sau.`, 'error');
+            } finally {
+                // Khôi phục UI nút bấm
+                isProcessing = false;
+                activeBtn.disabled = false;
+                activeBtn.innerHTML = btnOriginalHtml;
+                activeBtn.className = btnOriginalClasses;
+            }
+        }
+
+        // Hàm gọi API với cơ chế Retry (Exponential Backoff)
+        async function callGeminiAPIWithRetry(payload, retries = 5) {
+            const delays = [1000, 2000, 4000, 8000, 16000]; // 1s, 2s, 4s, 8s, 16s
+            const url = `${API_URL}?key=${apiKey}`;
+
+            for (let i = 0; i < retries; i++) {
+                try {
+                    const response = await fetch(url, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (!response.ok) {
+                        const errorData = await response.json().catch(() => ({}));
+                        if (response.status === 401) {
+                            throw new Error(`HTTP 401: Xác thực thất bại. Hệ thống chưa nhận được API Key hợp lệ. Vui lòng thử lại hoặc tải lại trang.`);
+                        }
+                        throw new Error(`HTTP ${response.status}: ${errorData.error?.message || 'Lỗi không xác định'}`);
+                    }
+
+                    return await response.json();
+
+                } catch (err) {
+                    if (i === retries - 1) {
+                        // Đã hết số lần thử lại
+                        throw err;
+                    }
+                    console.log(`Lỗi mạng/API. Thử lại lần ${i + 1} sau ${delays[i]}ms...`);
+                    await new Promise(resolve => setTimeout(resolve, delays[i]));
+                }
+            }
+        }
+    </script>
+</body>
+</html>
